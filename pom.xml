@@ -96,7 +96,9 @@
         <jersey.version>1.19</jersey.version>
         <javax.servlet.jap.version>2.1</javax.servlet.jap.version>
         <hadoop.binary.version>2.7</hadoop.binary.version>
-        <jackson.version>2.13.3</jackson.version>
+        <jackson.version>2.21.8</jackson.version>
+        <!-- annotations publish 2.21, not 2.21.8 -->
+        <jackson-annotations.version>2.21</jackson-annotations.version>
         <!-- Lombok < 1.18.30 SIGSEGVs on JDK 17 inside JavacNode.traverse
              (projectlombok/lombok#3143). 1.18.34 is the current stable
              release compatible with JDK 17 + JDK 21 and its annotation
@@ -422,7 +424,7 @@
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-annotations</artifactId>
-                <version>${jackson.version}</version>
+                <version>${jackson-annotations.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.fasterxml.jackson.datatype</groupId>
