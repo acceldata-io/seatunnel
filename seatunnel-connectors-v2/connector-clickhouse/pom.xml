@@ -29,7 +29,7 @@
 
     <properties>
         <clickhouse.version>0.8.6</clickhouse.version>
-        <sshd.scp.version>2.7.0</sshd.scp.version>
+        <sshd.scp.version>2.12.0</sshd.scp.version>
         <jsqlparser.version>4.9</jsqlparser.version>
     </properties>
     <dependencies>

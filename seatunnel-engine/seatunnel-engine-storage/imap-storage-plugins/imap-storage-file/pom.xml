@@ -33,7 +33,7 @@
     <properties>
         <!-- Imap storage dependency package  -->
         <hadoop-aliyun.version>3.3.6.${odp.release.version}</hadoop-aliyun.version>
-        <json-smart.version>2.4.7</json-smart.version>
+        <json-smart.version>2.5.2</json-smart.version>
         <hadoop-aws.version>3.3.6.${odp.release.version}</hadoop-aws.version>
         <netty-buffer.version>4.1.60.Final</netty-buffer.version>
     </properties>
