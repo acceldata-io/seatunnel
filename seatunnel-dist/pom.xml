@@ -103,7 +103,7 @@
 
                 <!-- Imap storage dependency package  -->
                 <hadoop-aliyun.version>3.3.6.${odp.release.version}</hadoop-aliyun.version>
-                <json-smart.version>2.4.7</json-smart.version>
+                <json-smart.version>2.5.2</json-smart.version>
                 <aws-java-sdk.version>1.11.271</aws-java-sdk.version>
                 <netty-buffer.version>4.1.89.Final</netty-buffer.version>
                 <hive.exec.version>4.1.0.${odp.release.version}</hive.exec.version>
