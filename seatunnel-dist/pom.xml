@@ -35,7 +35,7 @@
     </properties>
 
     <build>
-        <finalName>apache-seatunnel-${project.version}</finalName>
+        <finalName>seatunnel-${project.version}</finalName>
         <plugins>
             <plugin>
                 <artifactId>maven-assembly-plugin</artifactId>
@@ -1032,7 +1032,7 @@
                 </dependency>
             </dependencies>
             <build>
-                <finalName>apache-seatunnel-${project.version}</finalName>
+                <finalName>seatunnel-${project.version}</finalName>
                 <plugins>
                     <plugin>
                         <artifactId>maven-assembly-plugin</artifactId>
