@@ -33,10 +33,12 @@ import org.apache.seatunnel.core.starter.utils.ConfigBuilder;
 import org.apache.seatunnel.plugin.discovery.seatunnel.SeaTunnelSinkPluginDiscovery;
 import org.apache.seatunnel.plugin.discovery.seatunnel.SeaTunnelSourcePluginDiscovery;
 
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -55,6 +57,22 @@ import java.util.stream.Stream;
 
 /** A Starter to generate spark-submit command for SeaTunnel job on spark. */
 public class SparkStarter implements Starter {
+
+    /**
+     * Opt-in system property set by launcher scripts to switch off shell-quoted argument output.
+     *
+     * <p>When set, {@link #main(String[])} writes the built spark-submit argv to the named file,
+     * NUL-terminated and UTF-8 (no shell quoting, no splitting on whitespace), and the launcher
+     * reads it back and execs {@code spark-submit} directly. Fixes quoting hazards in the legacy
+     * {@code eval $CMD} path for arguments that carry spaces, quotes, {@code $}, backticks,
+     * Kerberos principals (e.g. {@code seatunnel/_HOST@REALM}), or SASL JAAS strings. When unset,
+     * the legacy println path is preserved so the Spark 3 / 4.1 launchers continue to work
+     * unchanged. Backported from apache/seatunnel PR #11307.
+     */
+    static final String ARGS_FILE_PROPERTY = "seatunnel.spark.starter.args-file";
+
+    /** File-mode emits raw argv; legacy launchers still consume shell-quoted command text. */
+    private final boolean rawArguments = System.getProperty(ARGS_FILE_PROPERTY) != null;
 
     /** original commandline args */
     protected String[] args;
@@ -79,7 +97,29 @@ public class SparkStarter implements Starter {
     public static void main(String[] args) throws IOException {
         SparkStarter starter = getInstance(args);
         List<String> command = starter.buildCommands();
-        System.out.println(String.join(" ", command));
+        String argsFile = System.getProperty(ARGS_FILE_PROPERTY);
+        if (argsFile == null) {
+            // Legacy path: launcher captures stdout and evals it. Kept for spark-3 / spark-4.1.
+            System.out.println(String.join(" ", command));
+        } else {
+            // index 0 is spark-submit, which the launcher invokes itself.
+            writeArguments(Paths.get(argsFile), command.subList(1, command.size()));
+        }
+    }
+
+    /**
+     * Writes arguments without shell quoting, each terminated by NUL (including empty arguments).
+     */
+    static void writeArguments(Path path, List<String> arguments) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            for (String argument : arguments) {
+                if (argument.indexOf('\0') >= 0) {
+                    throw new IllegalArgumentException("Spark arguments must not contain NUL");
+                }
+                writer.write(argument);
+                writer.write('\0');
+            }
+        }
     }
 
     /**
@@ -193,14 +233,26 @@ public class SparkStarter implements Starter {
         this.commandArgs.getVariables().stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
-                .forEach(variable -> commands.add("-i " + variable));
+                .forEach(
+                        variable -> {
+                            if (rawArguments) {
+                                // file-mode: emit "-i" and value as separate argv entries so
+                                // a variable like `k=v with spaces` reaches SparkStarter whole
+                                commands.add("-i");
+                                commands.add(variable);
+                            } else {
+                                commands.add("-i " + variable);
+                            }
+                        });
         return commands;
     }
 
     /** append option to StringBuilder */
     protected void appendOption(List<String> commands, String option, String value) {
-        commands.add(option);
-        commands.add("\"" + value.replace("\"", "\\\"") + "\"");
+        // file-mode: skip the legacy shell-quoting that doubles " inside the value, so args
+        // containing ", $, backticks, or newlines reach spark-submit intact.
+        commands.add(rawArguments ? option.trim() : option);
+        commands.add(rawArguments ? value : "\"" + value.replace("\"", "\\\"") + "\"");
     }
 
     /** append jars option to StringBuilder */
