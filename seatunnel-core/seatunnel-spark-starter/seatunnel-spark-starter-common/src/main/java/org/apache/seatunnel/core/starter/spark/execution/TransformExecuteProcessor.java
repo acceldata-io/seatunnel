@@ -42,11 +42,9 @@ import org.apache.seatunnel.translation.spark.execution.MultiTableManager;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.spark.api.java.function.FlatMapFunction;
 import org.apache.spark.sql.Dataset;
+import org.apache.spark.sql.Encoder;
 import org.apache.spark.sql.Row;
-import org.apache.spark.sql.catalyst.encoders.ExpressionEncoder;
-import org.apache.spark.sql.catalyst.encoders.RowEncoder;
 import org.apache.spark.sql.catalyst.expressions.GenericRow;
-import org.apache.spark.sql.types.StructType;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -178,50 +176,11 @@ public class TransformExecuteProcessor
                         (CatalogTable[])
                                 transform.getProducedCatalogTables().toArray(new CatalogTable[0]));
         Dataset<Row> stream = tableInfo.getDataset();
-        ExpressionEncoder<Row> encoder = buildRowEncoder(outputManager.getTableSchema());
+        Encoder<Row> encoder = SparkRowEncoder.create(outputManager.getTableSchema());
         return stream.flatMap(
                         new TransformMapPartitionsFunction(transform, inputManager, outputManager),
                         encoder)
                 .filter(Objects::nonNull);
-    }
-
-    /**
-     * Build an {@link ExpressionEncoder} for the given schema in a Spark-version-tolerant way.
-     *
-     * <p>Spark &le; 3.4 exposes {@code RowEncoder.apply(StructType): ExpressionEncoder<Row>}, which
-     * was removed in Spark 3.5 in favor of {@code ExpressionEncoder.apply(RowEncoder.encoderFor(
-     * StructType))}. Because this starter-common module is shared across Spark versions, calling
-     * {@code RowEncoder.apply} directly throws {@link NoSuchMethodError} at runtime on Spark 3.5.
-     * Resolve the correct method reflectively so the same binary works on both. (ODP: Spark 3.5.5.)
-     */
-    @SuppressWarnings("unchecked")
-    private static ExpressionEncoder<Row> buildRowEncoder(StructType schema) {
-        try {
-            // Spark <= 3.4
-            java.lang.reflect.Method apply = RowEncoder.class.getMethod("apply", StructType.class);
-            return (ExpressionEncoder<Row>) apply.invoke(null, schema);
-        } catch (NoSuchMethodException legacyApplyMissing) {
-            try {
-                // Spark 3.5+: RowEncoder.encoderFor(StructType) -> AgnosticEncoder,
-                //             then ExpressionEncoder.apply(AgnosticEncoder) ->
-                // ExpressionEncoder<Row>
-                java.lang.reflect.Method encoderFor =
-                        RowEncoder.class.getMethod("encoderFor", StructType.class);
-                Object agnosticEncoder = encoderFor.invoke(null, schema);
-                Class<?> agnosticEncoderClass =
-                        Class.forName("org.apache.spark.sql.catalyst.encoders.AgnosticEncoder");
-                java.lang.reflect.Method expressionEncoderApply =
-                        ExpressionEncoder.class.getMethod("apply", agnosticEncoderClass);
-                return (ExpressionEncoder<Row>)
-                        expressionEncoderApply.invoke(null, agnosticEncoder);
-            } catch (Exception spark35Failure) {
-                throw new RuntimeException(
-                        "Failed to build Spark RowEncoder for the running Spark version",
-                        spark35Failure);
-            }
-        } catch (Exception other) {
-            throw new RuntimeException("Failed to build Spark RowEncoder", other);
-        }
     }
 
     private static class TransformMapPartitionsFunction implements FlatMapFunction<Row, Row> {
